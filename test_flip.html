@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Lab 9 - Feature 2 Test Table (flipAt)</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 30px; background: #f5f5f5; color: #222; }
+  h1 { font-size: 22px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; vertical-align: top; font-size: 14px; }
+  th { background: #1a3c6e; color: #fff; }
+  td.pass { background: #d4edda; color: #155724; font-weight: bold; }
+  td.fail { background: #f8d7da; color: #721c24; font-weight: bold; }
+  .summary { margin-top: 18px; font-size: 18px; font-weight: bold; }
+  .err { padding: 10px; background: #fdeaea; border-left: 6px solid #d33; }
+  #fixture { display: none; }
+</style>
+</head>
+<body>
+<h1>Lab 9: Feature 2 - flipAt() (click a bit to make an error) - 5 test cases</h1>
+<div id="out"></div>
+<div class="summary" id="summary"></div>
+
+<!-- Hidden copy of the elements script.js needs -->
+<div id="fixture">
+  <div class="bit" id="b0">0</div><div class="bit" id="b1">0</div><div class="bit" id="b2">0</div>
+  <div class="bit" id="b3">0</div><div class="bit" id="b4">0</div><div class="bit" id="b5">0</div>
+  <div class="bit" id="b6">0</div><div class="bit" id="b7">0</div>
+  <div class="bit parity hidden" id="b8">0</div>
+  <div id="message"></div>
+  <ul id="steps"></ul>
+  <p id="hint"></p>
+  <button id="evenBtn"></button><button id="oddBtn"></button>
+  <button id="checkBtn"></button><button id="resetBtn"></button>
+</div>
+
+<script>
+  var loadErrors = [];
+  window.addEventListener("error", function (e) {
+    if (e.target && e.target.tagName === "SCRIPT") {
+      loadErrors.push("Could not load " + e.target.getAttribute("src") + " (is it in the same folder as this file?)");
+    } else {
+      loadErrors.push((e.filename ? e.filename.split("/").pop() + ": " : "") + e.message);
+    }
+  }, true);
+</script>
+
+<!-- parity.js and script.js must be in the SAME folder as this file -->
+<script src="parity.js"></script>
+<script src="script.js"></script>
+<script>
+  var out = document.getElementById("out");
+
+  if (typeof flipAt !== "function") {
+    var d = document.createElement("div");
+    d.className = "err";
+    d.textContent = "Cannot run: flipAt() was not found. " +
+      (loadErrors.length ? loadErrors.join("  |  ") : "Use the NEW script.js and keep it in the same folder as this file.");
+    out.appendChild(d);
+    throw new Error("flipAt() not found");
+  }
+
+  // ----- helpers -----
+  function el(id) { return document.getElementById(id); }
+  function word() { return bits.join(""); }
+  function hasClass(i, c) { return el("b" + i).classList.contains(c); }
+  // start from a clean page, then put a 9-bit word into the boxes (parity box still hidden)
+  function fresh(nineBits) {
+    el("resetBtn").click();
+    bits = nineBits.split("");
+    draw();
+  }
+
+  // Each test: [name, what we do, expected, function returning the actual result string]
+  var tests = [
+    ["1. Flip a 0 to 1 (before generating)",
+      "Boxes 000000000, click bit 1 (index 0)",
+      "word=100000000, box shows 1 and is highlighted, flip accepted",
+      function () {
+        fresh("000000000");
+        var r = flipAt(0);
+        return "word=" + word() + ", box shows " + el("b0").textContent +
+               (hasClass(0, "one") ? " and is highlighted" : " and is not highlighted") +
+               ", flip " + (r ? "accepted" : "ignored");
+      }],
+
+    ["2. Flip a 1 to 0 (before generating)",
+      "Boxes 101100100, click bit 3 (index 2)",
+      "word=100100100, box shows 0 and is not highlighted, flip accepted",
+      function () {
+        fresh("101100100");
+        var r = flipAt(2);
+        return "word=" + word() + ", box shows " + el("b2").textContent +
+               (hasClass(2, "one") ? " and is highlighted" : " and is not highlighted") +
+               ", flip " + (r ? "accepted" : "ignored");
+      }],
+
+    ["3. Parity box is locked before generating",
+      "Boxes 000000000, click the parity box (index 8)",
+      "word=000000000, flip ignored",
+      function () {
+        fresh("000000000");
+        var r = flipAt(8);
+        return "word=" + word() + ", flip " + (r ? "accepted" : "ignored");
+      }],
+
+    ["4. After generating, a flip creates an error that Check finds",
+      "Data 10110010, Even -> 101100100, click bit 3 (index 2), press Check",
+      "word=100100100, bit 3 marked red, message 'Bit 3 flipped. Press Check.', Check says 'Error found'",
+      function () {
+        fresh("101100100");
+        generate("even");
+        flipAt(2);
+        var shown = el("message").textContent;
+        var marked = hasClass(2, "error");
+        el("checkBtn").click();
+        return "word=" + word() + ", bit 3 " + (marked ? "marked red" : "not marked") +
+               ", message '" + shown + "', Check says '" + el("message").textContent + "'";
+      }],
+
+    ["5. Flipping the same bit twice restores the codeword",
+      "Data 10110010, Even -> 101100100, click bit 5 (index 4) two times, press Check",
+      "word=101100100, bit 5 not marked red, Check says 'No error'",
+      function () {
+        fresh("101100100");
+        generate("even");
+        flipAt(4);
+        flipAt(4);
+        var marked = hasClass(4, "error");
+        el("checkBtn").click();
+        return "word=" + word() + ", bit 5 " + (marked ? "marked red" : "not marked red") +
+               ", Check says '" + el("message").textContent + "'";
+      }]
+  ];
+
+  // ----- build the table -----
+  var table = document.createElement("table");
+  table.innerHTML = "<tr><th>#</th><th>Test case</th><th>Input / steps</th><th>Expected</th><th>Actual</th><th>Result</th></tr>";
+  var passed = 0;
+
+  tests.forEach(function (t, n) {
+    var actual = t[3]();
+    var ok = (actual === t[2]);
+    if (ok) passed++;
+    var tr = document.createElement("tr");
+    var cells = [String(n + 1), t[0].replace(/^\d+\.\s*/, ""), t[1], t[2], actual, ok ? "PASS" : "FAIL"];
+    cells.forEach(function (c, k) {
+      var td = document.createElement("td");
+      td.textContent = c;
+      if (k === 5) td.className = ok ? "pass" : "fail";
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+
+  out.appendChild(table);
+  document.getElementById("summary").textContent = passed + " / " + tests.length + " tests passed";
+</script>
+</body>
+</html>
